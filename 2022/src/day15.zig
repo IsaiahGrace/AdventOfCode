@@ -37,8 +37,8 @@ const Cave = struct {
             .allocator = allocator,
         };
 
-        var sensors = std.ArrayList(Sensor).init(allocator);
-        errdefer sensors.deinit();
+        var sensors = std.ArrayList(Sensor).empty;
+        errdefer sensors.deinit(allocator);
 
         var lines = std.mem.tokenizeScalar(u8, input, '\n');
         while (lines.next()) |line| {
@@ -67,14 +67,14 @@ const Cave = struct {
                 .distToBeacon = dist(sensorPos, beaconPos),
             };
 
-            try sensors.append(sensor);
+            try sensors.append(allocator, sensor);
 
             if (cave.leftBoundary > (sensor.pos.x - sensor.distToBeacon)) cave.leftBoundary = sensor.pos.x - sensor.distToBeacon;
             if (cave.rightBoundary < (sensor.pos.x + sensor.distToBeacon)) cave.rightBoundary = sensor.pos.x + sensor.distToBeacon;
         }
         std.debug.assert(cave.leftBoundary < cave.rightBoundary);
 
-        cave.sensors = try sensors.toOwnedSlice();
+        cave.sensors = try sensors.toOwnedSlice(allocator);
         return cave;
     }
 

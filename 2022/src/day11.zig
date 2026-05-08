@@ -24,23 +24,23 @@ pub fn solve(allocator: std.mem.Allocator, input: []u8) ![2]u64 {
     const monkeysP1 = try parseMonkeys(allocator, input);
     defer {
         for (monkeysP1) |*monkey|
-            monkey.items.deinit();
+            monkey.items.deinit(allocator);
         allocator.free(monkeysP1);
     }
-    const part1 = try solveP1(monkeysP1);
+    const part1 = try solveP1(allocator, monkeysP1);
 
     const monkeysP2 = try parseMonkeys(allocator, input);
     defer {
         for (monkeysP2) |*monkey|
-            monkey.items.deinit();
+            monkey.items.deinit(allocator);
         allocator.free(monkeysP2);
     }
-    const part2 = try solveP2(monkeysP2);
+    const part2 = try solveP2(allocator, monkeysP2);
 
     return [2]u64{ part1, part2 };
 }
 
-fn solveP2(monkeys: []Monkey) !u64 {
+fn solveP2(allocator: std.mem.Allocator, monkeys: []Monkey) !u64 {
     var commonMultiple: u64 = 1;
     for (monkeys) |monkey| {
         commonMultiple *= monkey.testDivisibleBy;
@@ -48,7 +48,7 @@ fn solveP2(monkeys: []Monkey) !u64 {
 
     var i: u32 = 0;
     while (i < 10000) : (i += 1) {
-        try playRound(monkeys, commonMultiple);
+        try playRound(allocator, monkeys, commonMultiple);
     }
 
     // for (monkeys) |monkey, j| {
@@ -58,10 +58,10 @@ fn solveP2(monkeys: []Monkey) !u64 {
     return getMonkeyBuisness(monkeys);
 }
 
-fn solveP1(monkeys: []Monkey) !u64 {
+fn solveP1(allocator: std.mem.Allocator, monkeys: []Monkey) !u64 {
     var i: u8 = 0;
     while (i < 20) : (i += 1) {
-        try playRound(monkeys, null);
+        try playRound(allocator, monkeys, null);
     }
     return getMonkeyBuisness(monkeys);
 }
@@ -81,9 +81,9 @@ fn getMonkeyBuisness(monkeys: []const Monkey) u64 {
     return first * second;
 }
 
-fn playRound(monkeys: []Monkey, lcm: ?u64) !void {
+fn playRound(allocator: std.mem.Allocator, monkeys: []Monkey, lcm: ?u64) !void {
     for (monkeys) |*monkey| {
-        while (monkey.items.popOrNull()) |item| {
+        while (monkey.items.pop()) |item| {
             monkey.inspectedCount += 1;
             var new = switch (monkey.operation.operator) {
                 .square => item * item,
@@ -98,29 +98,29 @@ fn playRound(monkeys: []Monkey, lcm: ?u64) !void {
             }
 
             if (new % monkey.testDivisibleBy == 0) {
-                try monkeys[monkey.trueMonkey].items.append(new);
+                try monkeys[monkey.trueMonkey].items.append(allocator, new);
             } else {
-                try monkeys[monkey.falseMonkey].items.append(new);
+                try monkeys[monkey.falseMonkey].items.append(allocator, new);
             }
         }
     }
 }
 
 fn parseMonkeys(allocator: std.mem.Allocator, input: []const u8) ![]Monkey {
-    var monkeys = std.ArrayList(Monkey).init(allocator);
+    var monkeys = std.ArrayList(Monkey).empty;
 
-    var monkeyLines = std.mem.split(u8, input, "\n\n");
+    var monkeyLines = std.mem.splitSequence(u8, input, "\n\n");
 
     while (monkeyLines.next()) |lines| {
-        try monkeys.append(try parseMonkey(allocator, lines));
+        try monkeys.append(allocator, try parseMonkey(allocator, lines));
     }
 
-    return monkeys.toOwnedSlice();
+    return monkeys.toOwnedSlice(allocator);
 }
 
 fn parseMonkey(allocator: std.mem.Allocator, input: []const u8) !Monkey {
     var monkey: Monkey = undefined;
-    monkey.items = std.ArrayList(u64).init(allocator);
+    monkey.items = std.ArrayList(u64).empty;
     monkey.inspectedCount = 0;
 
     var lines = std.mem.tokenizeScalar(u8, input, '\n');
@@ -134,7 +134,7 @@ fn parseMonkey(allocator: std.mem.Allocator, input: []const u8) !Monkey {
     _ = itemTokens.next().?;
     while (itemTokens.next()) |item| {
         const trimmedItem = std.mem.trim(u8, item, " ");
-        try monkey.items.append(try std.fmt.parseUnsigned(u64, trimmedItem, 10));
+        try monkey.items.append(allocator, try std.fmt.parseUnsigned(u64, trimmedItem, 10));
     }
 
     const operationLine = lines.next().?;

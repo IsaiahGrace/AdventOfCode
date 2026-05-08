@@ -15,26 +15,26 @@ const Pair = struct {
 const Signal = std.ArrayList(Pair);
 
 pub fn solve(allocator: std.mem.Allocator, input: []const u8) ![2]u64 {
-    const signal = try parseSignal(allocator, input);
-    defer deinitSignal(signal);
+    var signal = try parseSignal(allocator, input);
+    defer deinitSignal(allocator, &signal);
 
     const part1 = try solveP1(allocator, signal);
 
     // Create a list of all packets:
-    var packets = std.ArrayList(Packet).init(allocator);
-    defer packets.deinit();
+    var packets = std.ArrayList(Packet).empty;
+    defer packets.deinit(allocator);
     for (signal.items) |p| {
-        try packets.append(p.left);
-        try packets.append(p.right);
+        try packets.append(allocator, p.left);
+        try packets.append(allocator, p.right);
     }
 
-    const divPacket2 = try parsePacketList(allocator, "[[2]]");
-    defer deinitPacket(divPacket2);
-    const divPacket6 = try parsePacketList(allocator, "[[6]]");
-    defer deinitPacket(divPacket6);
+    var divPacket2 = try parsePacketList(allocator, "[[2]]");
+    defer deinitPacket(allocator, &divPacket2);
+    var divPacket6 = try parsePacketList(allocator, "[[6]]");
+    defer deinitPacket(allocator, &divPacket6);
 
-    try packets.append(divPacket2);
-    try packets.append(divPacket6);
+    try packets.append(allocator, divPacket2);
+    try packets.append(allocator, divPacket6);
 
     std.mem.sort(Packet, packets.items, allocator, packetLessThan);
 
@@ -63,12 +63,12 @@ fn packetLessThan(allocator: std.mem.Allocator, left: Packet, right: Packet) boo
 }
 
 fn solveP1(allocator: std.mem.Allocator, signal: Signal) !u64 {
-    var orderedPairs = std.ArrayList(u64).init(allocator);
-    defer orderedPairs.deinit();
+    var orderedPairs = std.ArrayList(u64).empty;
+    defer orderedPairs.deinit(allocator);
 
     for (signal.items, 0..) |p, i| {
         if (orderPackets(allocator, p.left, p.right) == std.math.Order.lt) {
-            try orderedPairs.append(i + 1);
+            try orderedPairs.append(allocator, i + 1);
         }
     }
 
@@ -91,15 +91,15 @@ fn orderPackets(allocator: std.mem.Allocator, left: Packet, right: Packet) std.m
             const ordering = orderPackets(allocator, left.items[i].list, right.items[i].list);
             if (ordering != std.math.Order.eq) return ordering;
         } else if (left.items[i] == .list) {
-            var rightPacket = Packet.init(allocator);
-            defer rightPacket.deinit();
-            rightPacket.append(Value{ .item = right.items[i].item }) catch unreachable;
+            var rightPacket = Packet.empty;
+            defer rightPacket.deinit(allocator);
+            rightPacket.append(allocator, Value{ .item = right.items[i].item }) catch unreachable;
             const ordering = orderPackets(allocator, left.items[i].list, rightPacket);
             if (ordering != std.math.Order.eq) return ordering;
         } else if (right.items[i] == .list) {
-            var leftPacket = Packet.init(allocator);
-            defer leftPacket.deinit();
-            leftPacket.append(Value{ .item = left.items[i].item }) catch unreachable;
+            var leftPacket = Packet.empty;
+            defer leftPacket.deinit(allocator);
+            leftPacket.append(allocator, Value{ .item = left.items[i].item }) catch unreachable;
             const ordering = orderPackets(allocator, leftPacket, right.items[i].list);
             if (ordering != std.math.Order.eq) return ordering;
         }
@@ -113,16 +113,16 @@ fn orderPackets(allocator: std.mem.Allocator, left: Packet, right: Packet) std.m
 }
 
 fn parseSignal(allocator: std.mem.Allocator, input: []const u8) !Signal {
-    var signal = Signal.init(allocator);
-    errdefer deinitSignal(signal);
+    var signal = Signal.empty;
+    errdefer deinitSignal(allocator, &signal);
 
-    var pairs = std.mem.split(u8, input, "\n\n");
+    var pairs = std.mem.splitSequence(u8, input, "\n\n");
     while (pairs.next()) |pair| {
         var lines = std.mem.tokenizeScalar(u8, pair, '\n');
         const left = lines.next().?;
         const right = lines.next().?;
         if (lines.next() != null) return error.InvalidPuzzleInput;
-        try signal.append(try parsePair(allocator, left, right));
+        try signal.append(allocator, try parsePair(allocator, left, right));
     }
 
     return signal;
@@ -132,7 +132,7 @@ fn parsePair(allocator: std.mem.Allocator, left: []const u8, right: []const u8) 
     var pair: Pair = undefined;
 
     pair.left = try parsePacketList(allocator, left);
-    errdefer deinitPacket(pair.left);
+    errdefer deinitPacket(allocator, &pair.left);
 
     pair.right = try parsePacketList(allocator, right);
 
@@ -140,8 +140,8 @@ fn parsePair(allocator: std.mem.Allocator, left: []const u8, right: []const u8) 
 }
 
 fn parsePacketList(allocator: std.mem.Allocator, packet: []const u8) anyerror!Packet {
-    var packetList = Packet.init(allocator);
-    errdefer deinitPacket(packetList);
+    var packetList = Packet.empty;
+    errdefer deinitPacket(allocator, &packetList);
 
     // A Packet is a list of Values, which can either be an Item, or a Packet
     if (packet.len == 0 or packet[0] != '[') return error.InvalidPuzzleInput;
@@ -161,7 +161,7 @@ fn parsePacketList(allocator: std.mem.Allocator, packet: []const u8) anyerror!Pa
                     }
                 }
                 const newPacketList = try parsePacketList(allocator, packet[i..end]);
-                try packetList.append(Value{ .list = newPacketList });
+                try packetList.append(allocator, Value{ .list = newPacketList });
                 i = end - 1;
             },
             ']' => {
@@ -179,7 +179,7 @@ fn parsePacketList(allocator: std.mem.Allocator, packet: []const u8) anyerror!Pa
                 var end: usize = i;
                 while (packet[end] >= '0' and packet[end] <= '9') : (end += 1) {}
                 const newItem: u32 = try std.fmt.parseUnsigned(u32, packet[i..end], 10);
-                try packetList.append(Value{ .item = newItem });
+                try packetList.append(allocator, Value{ .item = newItem });
                 i = end - 1;
             },
             else => return error.InvalidPuzzleInput,
@@ -188,39 +188,39 @@ fn parsePacketList(allocator: std.mem.Allocator, packet: []const u8) anyerror!Pa
     return error.InvalidPuzzleInput;
 }
 
-fn deinitSignal(signal: Signal) void {
+fn deinitSignal(allocator: std.mem.Allocator, signal: *Signal) void {
     for (signal.items) |*pair| {
-        deinitPacket(pair.*.left);
-        deinitPacket(pair.*.right);
+        deinitPacket(allocator, &pair.left);
+        deinitPacket(allocator, &pair.right);
     }
-    signal.deinit();
+    signal.deinit(allocator);
 }
 
-fn deinitPacket(packet: Packet) void {
+fn deinitPacket(allocator: std.mem.Allocator, packet: *Packet) void {
     for (packet.items) |*value| {
         if (value.* == .list) {
-            deinitPacket(value.*.list);
+            deinitPacket(allocator, &value.list);
         }
     }
-    packet.deinit();
+    packet.deinit(allocator);
 }
 
 test "parsePacketList" {
     const allocator = std.testing.allocator;
-    const p1 = try parsePacketList(allocator, "[]");
-    deinitPacket(p1);
+    var p1 = try parsePacketList(allocator, "[]");
+    deinitPacket(allocator, &p1);
 
-    const p2 = try parsePacketList(allocator, "[1]");
-    deinitPacket(p2);
+    var p2 = try parsePacketList(allocator, "[1]");
+    deinitPacket(allocator, &p2);
 
-    const p3 = try parsePacketList(allocator, "[1,2]");
-    deinitPacket(p3);
+    var p3 = try parsePacketList(allocator, "[1,2]");
+    deinitPacket(allocator, &p3);
 
-    const p4 = try parsePacketList(allocator, "[1,[1,2]]");
-    deinitPacket(p4);
+    var p4 = try parsePacketList(allocator, "[1,[1,2]]");
+    deinitPacket(allocator, &p4);
 
-    const p5 = try parsePacketList(allocator, "[32234,342,[4324,234]]");
-    deinitPacket(p5);
+    var p5 = try parsePacketList(allocator, "[32234,342,[4324,234]]");
+    deinitPacket(allocator, &p5);
 
     try std.testing.expectError(error.InvalidPuzzleInput, parsePacketList(allocator, "[,,]"));
     try std.testing.expectError(error.InvalidPuzzleInput, parsePacketList(allocator, "["));

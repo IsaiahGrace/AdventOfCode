@@ -36,9 +36,9 @@ pub fn solve(allocator: std.mem.Allocator, input: []u8) ![2]u64 {
 const asc_u32 = std.sort.asc(u32);
 
 fn solveP1(allocator: std.mem.Allocator, root: *Dir) !u32 {
-    var sizes = std.ArrayList(u32).init(allocator);
-    defer sizes.deinit();
-    try appendDirSizes(&sizes, root);
+    var sizes = std.ArrayList(u32).empty;
+    defer sizes.deinit(allocator);
+    try appendDirSizes(allocator, &sizes, root);
 
     std.mem.sort(u32, sizes.items, {}, asc_u32);
 
@@ -65,9 +65,9 @@ fn solveP2(allocator: std.mem.Allocator, root: *Dir) !u32 {
     const currentFreeSpace = diskCapacity - currentlyUsedSize;
     const targetFreeSize = requiredFreeSpace - currentFreeSpace;
 
-    var sizes = std.ArrayList(u32).init(allocator);
-    defer sizes.deinit();
-    try appendDirSizes(&sizes, root);
+    var sizes = std.ArrayList(u32).empty;
+    defer sizes.deinit(allocator);
+    try appendDirSizes(allocator, &sizes, root);
 
     std.mem.sort(u32, sizes.items, {}, asc_u32);
 
@@ -80,11 +80,11 @@ fn solveP2(allocator: std.mem.Allocator, root: *Dir) !u32 {
     return error.InvalidPuzzleInput;
 }
 
-fn appendDirSizes(sizeArray: *std.ArrayList(u32), dir: *Dir) anyerror!void {
-    try sizeArray.append(dir.size);
+fn appendDirSizes(allocator: std.mem.Allocator, sizeArray: *std.ArrayList(u32), dir: *Dir) anyerror!void {
+    try sizeArray.append(allocator, dir.size);
     var children = dir.children.valueIterator();
     while (children.next()) |child| {
-        try appendDirSizes(sizeArray, child.*);
+        try appendDirSizes(allocator, sizeArray, child.*);
     }
 }
 
@@ -104,7 +104,7 @@ fn initRoot(allocator: std.mem.Allocator, input: []u8) !*Dir {
     var root = try allocator.create(Dir);
     root.parent = null;
     root.children = Children.init(allocator);
-    root.files = Files.init(allocator);
+    root.files = Files.empty;
 
     var lines = std.mem.tokenizeScalar(u8, input, '\n');
     var cwd: *Dir = root;
@@ -169,7 +169,7 @@ fn ls(allocator: std.mem.Allocator, cwd: *Dir, linesArg: std.mem.TokenIterator(u
             newDir.name = name;
             newDir.parent = cwd;
             newDir.children = Children.init(allocator);
-            newDir.files = Files.init(allocator);
+            newDir.files = Files.empty;
             newDir.size = 0;
             try cwd.children.putNoClobber(name, newDir);
         } else {
@@ -177,7 +177,7 @@ fn ls(allocator: std.mem.Allocator, cwd: *Dir, linesArg: std.mem.TokenIterator(u
                 .name = name,
                 .size = try std.fmt.parseUnsigned(u32, dirOrSize, 10),
             };
-            try cwd.files.append(newFile);
+            try cwd.files.append(allocator, newFile);
         }
     }
 }
@@ -222,6 +222,6 @@ fn deinitDir(allocator: std.mem.Allocator, dir: *Dir) void {
         allocator.destroy(child.*);
     }
 
-    dir.files.deinit();
+    dir.files.deinit(allocator);
     dir.children.deinit();
 }

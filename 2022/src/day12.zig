@@ -50,21 +50,21 @@ fn solveP2(allocator: std.mem.Allocator, graph: Graph) !u64 {
     // Part 2 asks us to find the closest 'a' tile to the end to make the best hiking route.
     // We'll work backwards looking for an 'a' tile starting at 'E'.
     // But the node connection rules are different in the reverse direction.
-    var closestNodes = std.PriorityDequeue(Coord, Graph, compareNodes).init(allocator, graph);
-    defer closestNodes.deinit();
+    var closestNodes = std.PriorityDequeue(Coord, Graph, compareNodes).initContext(graph);
+    defer closestNodes.deinit(allocator);
 
     // Add the ending position's neighbors to closestNodes
     const endNeighbors = try findReverseNeighbors(graph, graph.end);
     for (endNeighbors) |node| {
         if (node) |n| {
             graph.nodes[n.row][n.col].cost = 1;
-            try closestNodes.add(n);
+            try closestNodes.push(allocator, n);
         }
     }
 
     while (true) {
         // Take the closest node
-        const closest: Coord = closestNodes.removeMinOrNull() orelse {
+        const closest: Coord = closestNodes.popMin() orelse {
             return error.CouldNotFindEnd;
         };
 
@@ -84,7 +84,7 @@ fn solveP2(allocator: std.mem.Allocator, graph: Graph) !u64 {
                     graph.nodes[n.row][n.col].cost = neighborCost;
 
                     // Add neighbors of this node to closestNodes
-                    try closestNodes.add(n);
+                    try closestNodes.push(allocator, n);
                 } else {
                     std.debug.assert(graph.nodes[n.row][n.col].cost.? <= neighborCost);
                 }
@@ -145,21 +145,21 @@ fn findReverseNeighbors(graph: Graph, x: Coord) ![4]?Coord {
 }
 
 fn solveP1(allocator: std.mem.Allocator, graph: Graph) !u64 {
-    var closestNodes = std.PriorityDequeue(Coord, Graph, compareNodes).init(allocator, graph);
-    defer closestNodes.deinit();
+    var closestNodes = std.PriorityDequeue(Coord, Graph, compareNodes).initContext(graph);
+    defer closestNodes.deinit(allocator);
 
     // Add the starting position's neighbors to closestNodes
     const startNeighbors = try findNeighbors(graph, graph.start);
     for (startNeighbors) |node| {
         if (node) |n| {
             graph.nodes[n.row][n.col].cost = 1;
-            try closestNodes.add(n);
+            try closestNodes.push(allocator, n);
         }
     }
 
     while (true) {
         // Take the closest node
-        const closest: Coord = closestNodes.removeMinOrNull() orelse {
+        const closest: Coord = closestNodes.popMin() orelse {
             return error.CouldNotFindEnd;
         };
 
@@ -179,7 +179,7 @@ fn solveP1(allocator: std.mem.Allocator, graph: Graph) !u64 {
                     graph.nodes[n.row][n.col].cost = neighborCost;
 
                     // Add neighbors of this node to closestNodes
-                    try closestNodes.add(n);
+                    try closestNodes.push(allocator, n);
                 } else {
                     std.debug.assert(graph.nodes[n.row][n.col].cost.? <= neighborCost);
                 }

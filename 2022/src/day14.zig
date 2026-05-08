@@ -24,7 +24,7 @@ const Cave = struct {
 
         var lines = std.mem.tokenizeScalar(u8, input, '\n');
         while (lines.next()) |line| {
-            var coords = std.mem.split(u8, line, " -> ");
+            var coords = std.mem.splitSequence(u8, line, " -> ");
 
             // Special case for the first coord on a line:
             var startNumbers = std.mem.tokenizeScalar(u8, coords.next().?, ',');

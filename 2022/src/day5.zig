@@ -12,7 +12,7 @@ pub fn solve(allocator: std.mem.Allocator, input: []u8) ![2][]u8 {
     var stacksP1 = try constructStacks(allocator, input);
     defer {
         for (stacksP1) |*stack| {
-            stack.deinit();
+            stack.deinit(allocator);
         }
         allocator.free(stacksP1);
     }
@@ -20,7 +20,7 @@ pub fn solve(allocator: std.mem.Allocator, input: []u8) ![2][]u8 {
     var stacksP2 = try constructStacks(allocator, input);
     defer {
         for (stacksP2) |*stack| {
-            stack.deinit();
+            stack.deinit(allocator);
         }
         allocator.free(stacksP2);
     }
@@ -32,8 +32,8 @@ pub fn solve(allocator: std.mem.Allocator, input: []u8) ![2][]u8 {
         const move = try parseMove(line);
         //printStacks(&stacksP2);
         //std.log.info("move {d} from {d} to {d}", .{ move.count, move.from, move.to });
-        try executeSingleMove(&stacksP1, move);
-        try executeMultiMove(&stacksP2, move);
+        try executeSingleMove(allocator, &stacksP1, move);
+        try executeMultiMove(allocator, &stacksP2, move);
     }
 
     //printStacks(&stacksP2);
@@ -53,16 +53,16 @@ pub fn solve(allocator: std.mem.Allocator, input: []u8) ![2][]u8 {
     return [2][]u8{ part1, part2 };
 }
 
-fn executeMultiMove(stacks: *[]Stack, move: Move) !void {
+fn executeMultiMove(allocator: std.mem.Allocator, stacks: *[]Stack, move: Move) !void {
     const fromIdx = stacks.*[move.from].items.len - move.count;
-    try stacks.*[move.to].appendSlice(stacks.*[move.from].items[fromIdx..]);
+    try stacks.*[move.to].appendSlice(allocator, stacks.*[move.from].items[fromIdx..]);
     stacks.*[move.from].shrinkRetainingCapacity(fromIdx);
 }
 
-fn executeSingleMove(stacks: *[]Stack, move: Move) !void {
+fn executeSingleMove(allocator: std.mem.Allocator, stacks: *[]Stack, move: Move) !void {
     var count: u8 = 0;
     while (count < move.count) : (count += 1) {
-        try stacks.*[move.to].append(stacks.*[move.from].pop());
+        try stacks.*[move.to].append(allocator, stacks.*[move.from].pop().?);
     }
 }
 
@@ -100,7 +100,7 @@ fn constructStacks(allocator: std.mem.Allocator, input: []u8) ![]Stack {
     const numStacks = try getNumberOfStacks(input);
     var stacks = try allocator.alloc(Stack, numStacks);
     for (stacks) |*stack| {
-        stack.* = Stack.init(allocator);
+        stack.* = .empty;
     }
 
     // Now that we have stacks to place our crates in, we need to parse the input file:
@@ -113,7 +113,7 @@ fn constructStacks(allocator: std.mem.Allocator, input: []u8) ![]Stack {
         var col = std.mem.indexOfScalarPos(u8, line, 0, '[');
         while (col) |i| {
             const crateLoc: usize = i / 4;
-            try stacks[crateLoc].insert(0, line[i + 1]);
+            try stacks[crateLoc].insert(allocator, 0, line[i + 1]);
             col = std.mem.indexOfScalarPos(u8, line, i + 1, '[');
         }
     }
